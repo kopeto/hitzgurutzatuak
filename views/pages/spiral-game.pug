@@ -41,6 +41,6 @@ section(data-spiral-game)
             |  <span data-spiral-progress>0</span> / #{cells.length}
         .spiral-actions
           button.btn.btn-primary(type='button' data-action='check-grid')= t('game.checkGrid')
+          button.btn.btn-outline-secondary(type='button' data-action='solve-grid')= t('game.revealGrid')
           button.btn.btn-outline-danger(type='button' data-action='clear-grid')= t('game.clearGrid')
-          if user && puzzle.completed
-            button.btn.btn-outline-primary(type='button' data-action='restart')= t('game.playAgain')
+          button.btn.btn-outline-primary(type='button' data-action='restart' hidden=!puzzle.completed)= t('game.playAgain')

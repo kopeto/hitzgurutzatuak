@@ -752,6 +752,7 @@ function initSpiralGame() {
   let results = {};
   let saveHandle;
   let touchKeyboard = null;
+  let completed = Boolean(puzzle.completed);
   const matching = () => definitions[direction].filter((item) => selected >= item.start && selected <= item.end);
   const active = () => matching()[activeIndex] || matching()[0];
   const render = () => {
@@ -788,7 +789,7 @@ function initSpiralGame() {
       button.textContent = `${dir === 'outward' ? definition.end : definition.start}-${dir === 'outward' ? definition.start : definition.end}${definition.text ? ` ${definition.text}` : ''}`;
       button.addEventListener('click', () => {
         direction = dir; selected = definition.anchor; activeIndex = index; render();
-        if (!puzzle.completed) touchKeyboard?.show();
+        if (!completed) touchKeyboard?.show();
       });
       return button;
     }));
@@ -799,7 +800,7 @@ function initSpiralGame() {
     request(`/api/game/history/${encodeURIComponent(puzzle.id)}`, { method: 'POST', body: JSON.stringify({ cells: cellsPayload }) });
   };
   const update = (index, value) => {
-    if (puzzle.completed) return;
+    if (completed) return;
     values[index - 1] = value;
     delete results[index];
     window.clearTimeout(saveHandle);
@@ -815,15 +816,22 @@ function initSpiralGame() {
     activeIndex = cycle && index === selected && candidates.length > 1 && current >= 0 ? (current + 1) % candidates.length : preferredIndex >= 0 ? preferredIndex : 0;
     selected = index;
     render();
-    if (!puzzle.completed) touchKeyboard?.show();
+    if (!completed) touchKeyboard?.show();
   };
   const eraseSelectedCell = () => {
     if (values[selected - 1]) update(selected, '');
     else { const index = nextCell(-step()); selectCell(index); update(index, ''); }
   };
+  const setCompleted = () => {
+    completed = true;
+    touchKeyboard?.hide();
+    const restartButton = root.querySelector('[data-action="restart"]');
+    if (restartButton) restartButton.hidden = false;
+    root.querySelectorAll('[data-action]').forEach((button) => { if (button.dataset.action !== 'restart') button.disabled = true; });
+  };
   touchKeyboard = createTouchKeyboard(root, {
     onLetter: (letter) => {
-      if (puzzle.completed || !letter) return;
+      if (completed || !letter) return;
       const definition = active();
       update(selected, letter);
       selectCell(nextCell(step()), false, definition);
@@ -834,7 +842,7 @@ function initSpiralGame() {
   root.querySelectorAll('[data-direction]').forEach((button) => button.addEventListener('click', () => { direction = button.dataset.direction; activeIndex = 0; render(); }));
   document.addEventListener('keydown', (event) => {
     if (!root.contains(document.activeElement) && document.activeElement !== document.body) return;
-    if (puzzle.completed || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+    if (completed || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
       const index = nextCell((event.key === 'ArrowRight' ? 1 : -1) * step());
@@ -859,6 +867,16 @@ function initSpiralGame() {
     render();
     notify(notice, answer.complete ? 'Zorionak! Espirala osatu duzu.' : 'Egiaztapena bidalia.', answer.complete ? 'success' : 'info');
   });
+  root.querySelector('[data-action="solve-grid"]')?.addEventListener('click', async () => {
+    if (completed || !window.confirm(t('game.solveConfirm'))) return;
+    window.clearTimeout(saveHandle);
+    const answer = await request('/api/game/solve-grid', { method: 'POST' });
+    if (answer.error) return notify(notice, answer.message, 'error');
+    answer.solvedLetters.forEach(({ row, col, value }) => { if (row === 0 && values[col] != null) values[col] = value; });
+    results = {};
+    render(); setCompleted();
+    notify(notice, t('game.gridSolved'));
+  });
   root.querySelector('[data-action="restart"]')?.addEventListener('click', async () => {
     const answer = await request(`/api/game/reset/${encodeURIComponent(puzzle.id)}`, { method: 'DELETE' });
     if (!answer.error) window.location.reload();
@@ -870,6 +888,7 @@ function initSpiralGame() {
     });
     render();
   });
+  if (completed) setCompleted();
   render();
 }
 
