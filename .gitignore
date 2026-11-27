@@ -58,3 +58,6 @@ Thumbs.db
 ### Misc
 .cache/
 npm-debug.log
+
+### Claude local
+CLAUDE.local.md
